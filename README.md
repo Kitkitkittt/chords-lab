@@ -313,13 +313,22 @@ Verification:
 
 ### Prerequisites
 
-Use a recent LTS version of Node.js and npm. This project uses `package-lock.json`,
-so npm is the expected package manager.
+- **Node.js:** `^20.19.0 || >=22.12.0` (Vite 8 engine floor in `package-lock.json`; Vitest 4 requires `^20.0.0 || ^22.0.0 || >=24.0.0`).
+- **CI baseline:** `.github/workflows/ci.yml` runs on `ubuntu-24.04` with `node-version: 22` and `npm ci`.
+- **Package manager:** This project commits `package-lock.json`, so `npm` is the expected package manager.
 
 ### Install
 
+For local development:
+
 ```bash
 npm install
+```
+
+For a clean, reproducible install matching CI:
+
+```bash
+npm ci
 ```
 
 ### Start The Dev Server
@@ -496,6 +505,18 @@ configuration in `playwright.config.ts`.
 
 CI pins Ubuntu 24.04 because the locked Playwright release does not support
 Ubuntu 26.04; lint, types, tests, build, and browser checks remain unchanged.
+
+### Offline Readiness And Docs-Only Review
+
+Documentation-only changes (`**/*.md` and `docs/**`) are excluded from
+`.github/workflows/ci.yml` via `paths-ignore`. For offline documentation and
+handoff reviews (without `npm install` or network access), start from
+[`AGENTS.md`](AGENTS.md) and
+[`SWARM_READY.md`](SWARM_READY.md#verification-starting-point), and run the
+[Git-only docs review](SWARM_READY.md#git-only-docs-review) (`git diff --check`,
+handoff navigation checks, relative Markdown link/anchor checks, and docs-only
+diff scope verification). Docs-only checks remain distinct from runtime test
+qualification above.
 
 ## PWA And Offline Behavior
 

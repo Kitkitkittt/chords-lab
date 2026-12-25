@@ -1,7 +1,7 @@
 # Swarm-ready handoff
 
-Repository: `Kitkitkittt/chords-lab`. Contract: `swarm-ready/v1`. Source inspection: 2026-11-23.
-Default branch: `master`. Inspected base: [865797d36bd1](https://github.com/Kitkitkittt/chords-lab/commit/865797d36bd1365f1178c8b3c81b75e13ebeb196).
+Repository: `Kitkitkittt/chords-lab`. Contract: `swarm-ready/v1`. Source inspection: 2026-12-26.
+Default branch: `master`. Inspected base: [6a2fc31f8130](https://github.com/Kitkitkittt/chords-lab/commit/6a2fc31f81306fc45a03df5c36b0e615ba02dec0).
 
 **Status: documented; runtime qualification is unverified.** This file defines an agent workflow. It does not install a shell command, enroll the repository in a scheduler, certify test success, or activate VMs. Follow the current user task and existing repository instructions; retain prior authorization within its actual scope.
 
@@ -23,6 +23,8 @@ If a `swarm-ready` skill is installed, load it. Otherwise execute the documented
 
 Read: [AGENTS.md](AGENTS.md), [README.md](README.md), [CONTEXT.md](CONTEXT.md), [DESIGN.md](DESIGN.md), [package.json](package.json), [docs](docs), [tests](tests), [scripts](scripts), [.github](.github).
 
+**Ownership and scope boundaries:** `Kitkitkittt/chords-lab` is a public repository owned by `Kitkitkittt` (`master` is the default branch). Active deployment/Netlify settings (`netlify.toml`, repository hooks) and Wayfinder roadmap issues (such as `#3` and `#8`) remain out of scope for docs-only readiness reviews.
+
 Continue an existing approved issue or a clearly scoped user objective after inspecting the source map below. If none is selected, return the smallest useful improvement and its verifier as the handoff; do not begin a portfolio-wide rewrite.
 
 Start with one writer. Add workers only for disjoint changes or independent experiments whose results can be checked separately. Keep shared interfaces and final integration with one owner.
@@ -41,14 +43,82 @@ The base above is an inspection snapshot, not a permanent working branch. Refres
 
 ## Verification starting point
 
+### Source-backed local setup
+
+- **Node.js floor:** `^20.19.0 || >=22.12.0` (from `node_modules/vite` in `package-lock.json`; `node_modules/vitest` requires `^20.0.0 || ^22.0.0 || >=24.0.0`).
+- **CI baseline (`.github/workflows/ci.yml`):** `ubuntu-24.04`, `node-version: 22`, reproducible install via `npm ci` against `package-lock.json`.
+- **Docs-only CI exclusion:** `.github/workflows/ci.yml` configures `paths-ignore` for `**/*.md` and `docs/**`, so documentation-only changes are verified with the Git-only docs review below rather than full browser CI.
+
+### Git-only docs review
+
+Run this offline check from the repository root (requires only `git` and Python 3 stdlib; no `npm install`, build, or network access):
+
+```sh
+(
+  set -eu
+  git diff --check
+  grep -Fq 'SWARM_READY.md' AGENTS.md
+  grep -Fq 'SWARM_READY.md#git-only-docs-review' AGENTS.md
+  grep -Fq 'SWARM_READY.md#verification-starting-point' README.md
+  grep -Fq 'SWARM_READY.md#git-only-docs-review' README.md
+  python3 -B - <<'PY'
+import re
+from pathlib import Path
+
+def slugify(heading: str) -> str:
+    text = heading.strip().lower()
+    text = re.sub(r'[`*_~]', '', text)
+    text = re.sub(r'[^\w\s-]', '', text)
+    return re.sub(r'\s+', '-', text)
+
+def headings_of(path: Path) -> set[str]:
+    counts: dict[str, int] = {}
+    anchors: set[str] = set()
+    in_code = False
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line.strip().startswith('```'):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        m = re.match(r'^#{1,6}\s+(.*)$', line)
+        if m:
+            base = slugify(m.group(1))
+            idx = counts.get(base, 0)
+            counts[base] = idx + 1
+            anchors.add(base if idx == 0 else f'{base}-{idx}')
+    return anchors
+
+link_re = re.compile(r'\[[^\]]+\]\(([^)]+)\)')
+for doc in ('AGENTS.md', 'README.md', 'SWARM_READY.md'):
+    src = Path(doc)
+    text = re.sub(r'```[\s\S]*?```', '', src.read_text(encoding='utf-8'))
+    for target in link_re.findall(text):
+        if target.startswith(('http://', 'https://', 'mailto:')):
+            continue
+        file_part, _, frag = target.partition('#')
+        dest = (src.parent / file_part).resolve() if file_part else src.resolve()
+        assert dest.exists(), f'Broken link in {doc}: {target}'
+        if frag and dest.is_file() and dest.suffix == '.md':
+            assert frag in headings_of(dest), f'Broken anchor in {doc}: {target}'
+print('git-only-docs-review: OK')
+PY
+)
+```
+
+For a docs-only commit or branch, also verify that changed paths stay within `*.md` / `docs/**` (e.g., `git diff --name-only <base>..HEAD`).
+
+### Runtime verification commands
+
 | Declared command | Source and limit |
 | --- | --- |
-| `npm run build` | package.json scripts; inspect hooks and select a bounded, non-watch invocation |
-| `npm run test` | package.json scripts; inspect hooks and select a bounded, non-watch invocation |
-| `npm run lint` | package.json scripts; inspect hooks and select a bounded, non-watch invocation |
-| `npm run typecheck` | package.json scripts; inspect hooks and select a bounded, non-watch invocation |
+| `npm run build` | package.json scripts (`tsc -b && vite build`); inspect hooks and select a bounded, non-watch invocation |
+| `npm run test` | package.json scripts (`vitest run`); inspect hooks and select a bounded, non-watch invocation |
+| `npm run lint` | package.json scripts (`eslint .`); inspect hooks and select a bounded, non-watch invocation |
+| `npm run typecheck` | package.json scripts (`tsc -b`); inspect hooks and select a bounded, non-watch invocation |
+| `npm run e2e` | package.json scripts (`playwright test`); requires Playwright Chromium browser installation |
 
-These commands were read from source, not executed for this documentation change. Build, syntax and lint success are not functional acceptance. Confirm the current setup, lockfile, hooks, required services and focused test scope before running.
+Git-only docs checks do not replace runtime verification for code, dependency, or config changes. Build, syntax and lint success are not functional acceptance. Confirm the current setup, lockfile, hooks, required services and focused test scope before running.
 
 ## Required handoff result
 
